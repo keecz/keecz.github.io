@@ -526,11 +526,11 @@ function choose(special,after){
   G.phase="pick";G.after=after||null;$("pT").textContent=special?"Vyber speciální hračku":"Vyber si vylepšení";
   const mine=owned(),all=special?Object.keys(SPECIAL).filter(k=>!mine.includes(k)).map(k=>({icon:k,t:SPECIAL[k].t,d:SPECIAL[k].d,f:()=>add(k,1)})):[...UP.filter(u=>!u.ok||u.ok()),...moreSpecial()];
   let pool=shuffle(all).slice(0,3);
-  if(G.endless&&!special){               // golden cards first, then always another copy of one of her toys
+  if(G.endless&&(!special||pool.length<3)){               // golden cards first, then always another copy of one of her toys
     const gold=shuffle(evoReady()).slice(0,1).map(k=>({icon:k,gold:true,fresh:!FOUND.includes(k),evo:k,t:FOUND.includes(k)?EVO[k].t:"Evoluce: ???",d:FOUND.includes(k)?EVO[k].d:"Spoj "+recipe(k)+" a uvidíš, co vznikne.",f:()=>evolve(k)}));
     const bag=[...UP.filter(u=>!u.ok||u.ok()).map(u=>[CONFIG.chances[u.id],u]),...usefulSpecial().map(u=>[CONFIG.chances.special,u])],rest=[];
     while(rest.length<3&&bag.length){let x=rnd(bag.reduce((a,q)=>a+q[0],0)),i=0;while(i<bag.length-1&&(x-=bag[i][0])>0)i++;rest.push(bag.splice(i,1)[0][1])}
-    pool=[...gold,...rest].slice(0,3)}
+    pool=[...(special?pool:[]),...gold,...rest].slice(0,3)}
   $("info").style.display=G.endless?"":"none";const box=$("cards");box.textContent="";
   G.offer=pool;pool.forEach(u=>{const b=document.createElement("button");b.className="card"+(u.gold?" gold":"");b.append(mk(110,110,g=>{g.drawImage(u.fresh?FLASH[u.icon]:IMG[u.icon],0,0,110,110);if(u.fresh){g.globalCompositeOperation="source-in";g.fillStyle="#6b5320";g.fillRect(0,0,110,110)}}));
     const s=document.createElement("span"),t=document.createElement("b"),d=document.createElement("span");t.textContent=u.t;d.textContent=u.d;s.append(t,d);const hint=u.gold?"":evoHint(u.icon);if(hint){const i=document.createElement("span");i.className="hint";i.textContent=hint;s.append(i)}b.append(s);b.onclick=()=>take(u);box.append(b)});
