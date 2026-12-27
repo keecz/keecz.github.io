@@ -52,6 +52,7 @@ const CONFIG = {
 
   idleSnow: 20,            // easter egg: seconds without a touch until it starts to snow...
   idleToys: 60,            // ...and until toys start falling instead of snowflakes
+  crit: { chance: 0.05, perRow: 0.001, max: 0.2, times: 3 },   // critical hits: 5 %, in endless +0.1 % per row up to 20 %; damage x3
   bossCheer: "Pup!",       // what the cat says when a boss is defeated ("" = nothing)
   lives: 9,                // a cat has nine
   waves: 8,                // rows of enemies in each level; the last one brings the boss
@@ -92,6 +93,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--night);overscrol
 #stage{position:fixed;inset:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);display:flex;align-items:center;justify-content:center}
 #wrap{position:relative}
 canvas{display:block;touch-action:none}
+#endTurn{position:absolute;top:7px;left:50%;transform:translateX(-50%);height:44px;padding:0 20px;border:2px solid #4b7c93;border-radius:22px;background:#12384c;color:var(--snow);font-family:inherit;font-weight:800;font-size:16px;white-space:nowrap;cursor:pointer;touch-action:manipulation}#endTurn.stuck{background:var(--gold);border-color:var(--gold);color:var(--ink)}
 #mute{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;background:none;color:var(--snow);padding:11px;cursor:pointer}
 #mute svg{width:22px;height:22px;display:block}
 .panel{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:safe center;gap:14px;
@@ -149,7 +151,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 <canvas id="idle" aria-hidden="true"></canvas>
 <div id="stage"><div id="wrap">
   <canvas id="c" aria-label="Herní pole. Tažením zamiř, puštěním hoď."></canvas>
-  <button id="mute" aria-label="Zapnout nebo vypnout zvuk"></button>
+  <button id="endTurn" style="display:none">Ukončit kolo</button><button id="mute" aria-label="Zapnout nebo vypnout zvuk"></button>
   <div class="panel on" id="title"><h1 id="tT"></h1><p id="tI"></p>
     <div id="menu"><button class="big" id="cont" style="display:none"></button><button class="big" id="start">Hrát</button><button class="item gold2" id="mEnd" style="display:none">Nekonečná hra</button><button class="item" id="mPed">Drakopedie</button><button id="mApp" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10.5l5 5 5-5M4 20.5h16"/></svg>Uložit hru do telefonu</button></div>
     <canvas class="hero" width="260" height="260"></canvas></div>
@@ -219,6 +221,7 @@ const DRAW={
   P(g,"#f08f9d",[12,42],[14,22,30,24],[42,26,40,42],[26,49,12,42]);L(g,"#ffd0d6",3,[18,38],[22,28,33,31]);O(g,"#fff",53,28,16,14);O(g,"#f5b52e",53,28,8.5,8);
   P(g,"#4f8f35",[70,42],[68,14,76,10],[84,14,82,42]);L(g,"#8fca62",2.4,[76,16],[76,38]);O(g,"#d8434e",91,36,7.5);O(g,"#ff8a8f",88.5,33,2.2);
   angry(g,37,63,64,5);P(g,"#4a2408",[34,75],[50,71,66,75],[50,88,34,75]);P(g,"#fff",[40,74.4],[46,73.4],[43,79]);P(g,"#fff",[60,74.4],[54,73.4],[57,79])},
+ crit(g){const p=[];for(let i=0;i<20;i++){const q=i%2?28:47,a=-TAU/4+i*TAU/20;p.push([50+q*Math.cos(a),50+q*Math.sin(a)])}P(g,"#c22f3d",...p);O(g,"#ffd23d",50,50,27);RR(g,"#7a1420",45,31,10,24,4);O(g,"#7a1420",50,64,5.5)},
  egg(g){O(g,"#d9e2e6",50,53,45,38);O(g,"#fff",50,50,44,37);O(g,"#f5b52e",50,50,22,20);O(g,"#ffd977",44,44,8,5,-.5)},
  gherkin(g){O(g,"#3f7a2c",50,52,45);O(g,"#7fb955",50,50,38);O(g,"#a9d67f",50,50,29);for(let i=0;i<6;i++)O(g,"#e4f3c9",50+17*Math.cos(i*TAU/6),50+17*Math.sin(i*TAU/6),4.6,2.8,i*TAU/6)},
  snowball(g){O(g,"#fff",50,50,44);g.save();g.beginPath();g.arc(50,50,44,0,TAU);g.clip();O(g,"#c3dbe8",68,70,46);O(g,"#fff",44,42,42);g.restore();O(g,"#dbe9f0",36,40,6);O(g,"#dbe9f0",56,30,4)},
@@ -347,6 +350,11 @@ let carolOut=null;
 function hush(){if(carolOut){carolOut.disconnect();carolOut=null}}
 function carol(){hush();if(!AC)return;OUT=carolOut=AC.createGain();carolOut.connect(AC.destination);const s=tune();let t=.3;for(const q of s.q)for(const n of q){bell(n.f,t);t+=n.d*s.beat*1.1}OUT=null}
 function muteIcon(){$("mute").innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/>${muted?'<path d="M17 9l5 6M22 9l-5 6"/>':'<path d="M17 9q2 3 0 6M20 6q4 6 0 12"/>'}</svg>`}
+// Appears once everything is thrown; turns gold when nobody has been hurt worth mentioning for 3 seconds. The balls then drop without hitting anyone.
+$("endTurn").onclick=()=>{if(G.phase!=="fire")return;G.recall=true;G.queue=[];G.ready=false;G.duvet=0;G.slow=0;tone(500,.2,.06,"triangle",0,220)};
+let endShown=false,endStuck=false;
+function endButton(){const v=G.phase==="fire"&&!G.queue.length&&!G.recall&&G.fireT>1.2&&G.balls.length>0,k=v&&G.fireT-G.lastHit>3;
+  if(v!==endShown){endShown=v;$("endTurn").style.display=v?"":"none"}if(k!==endStuck){endStuck=k;$("endTurn").classList.toggle("stuck",k)}return v}
 $("mute").onclick=()=>{muted=!muted;muteIcon();if(AC)muted?AC.suspend():AC.resume();try{localStorage.setItem("cat-mute",muted?"1":"0")}catch(e){}};muteIcon();
 function wake(){if(!AC)try{AC=new(window.AudioContext||window.webkitAudioContext)()}catch(e){}if(AC&&!muted&&AC.state!=="running")AC.resume()}
 
@@ -377,8 +385,11 @@ function evoHint(k){                   // the small line on an ordinary card, on
   if(!G.endless)return"";const c=counts();for(const v in EVO){const n=EVO[v].need;if(n[k]&&Object.keys(n).some(b=>b!=="snowball"&&c[b]))return`★ ${FOUND.includes(v)?EVO[v].t:"???"}: ${recipe(v,c)}`}return""}
 const FOES={linecke:{hp:1},gingerbread:{hp:1.7},rohlicek:{hp:.6,moves:2},carp:{hp:1.1,shoots:.45},vanocka:{hp:9,shoots:.6,size:2,shot:["crumb"]},king:{hp:9,shoots:1,size:2},salad:{hp:9,shoots:1,size:2,volley:2,shot:["pea","mayo"]},
  tin:{hp:1.2},champ:{hp:.9},pig:{hp:1},chleb:{hp:9,shoots:1,size:2,volley:2,shot:["egg","gherkin"]}};
-const TIPS={tin:["Plechovka od cukroví","Má pancíř. Pořádně ji zraníš jen zespodu."],champ:["Šampaňské","Připíjí na zdraví a léčí své sousedy."],pig:["Zlaté prasátko","Chyť ho, než uteče. Přinese ti štěstí!"],chleb:["Obložený chlebíček","Plive po Drakovi vajíčka a okurky."]};
-let SEEN=[];try{SEEN=JSON.parse(localStorage.getItem("drak-v2-seen"))||[]}catch(e){}
+const TIPS={tin:["Plechovka od cukroví","Má pancíř. Pořádně ji zraníš jen zespodu."],champ:["Šampaňské","Připíjí na zdraví a léčí své sousedy."],pig:["Zlaté prasátko","Chyť ho, než uteče. Přinese ti štěstí!"],chleb:["Obložený chlebíček","Plive po Drakovi vajíčka a okurky."],
+ vanocka:["Vánočka","Plive po Drakovi drobky."],king:["Kapří král","Plive po Drakovi bubliny."],salad:["Bramborový salát","Plive po Drakovi hrášek a majonézu."],
+ gingerbread:["Perníček","Vydrží skoro dvakrát tolik co linecké."],carp:["Kapr","Plive bubliny. Každá bere jeden život."],rohlicek:["Vanilkový rohlíček","Kutálí se rychle: dvě řady za kolo."]};
+let SEEN=[];try{SEEN=JSON.parse(localStorage.getItem("drak-v2-seen"))||[];
+  if(localStorage.getItem("drak-v2-best")||localStorage.getItem("drak-v2-done")||localStorage.getItem("drak-v2-save"))for(const k of["gingerbread","carp","rohlicek"])if(!SEEN.includes(k))SEEN.push(k)}catch(e){}      // she has met these already
 const bossNow=()=>G.endless&&G.wave>=CONFIG.newEnemiesRow?["chleb","vanocka","king","salad"][(Math.ceil(G.wave/CONFIG.waves)+2)%4]:CONFIG.levels[G.level].boss;
 const SPECIAL={
  zap:{t:"Zkratované světýlko",d:"Blesk proletí celou skupinou blízkých nepřátel. Po odrazu od stěny může udeřit znovu.",more:"Další světýlko"},
@@ -407,7 +418,7 @@ const short=n=>typeof n!=="number"||n<10000?n:n<1e6?Math.round(n/1e3)+"k":n<1e9?
 let G,uid=0,SAVE=null;try{SAVE=JSON.parse(localStorage.getItem("drak-v2-save"))}catch(e){}
 if(SAVE&&Array.isArray(SAVE.seq))SAVE.seq=SAVE.seq.filter(x=>x[0]in DRAW);      // ignore toys that no longer exist
 function store(){try{SAVE?localStorage.setItem("drak-v2-save",JSON.stringify(SAVE)):localStorage.removeItem("drak-v2-save")}catch(e){}}
-function reset(){G={phase:"title",level:0,banner:0,cheer:0,sil:false,ny:false,bonus:0,mile:null,tips:[],under:null,px:W/2,landX:null,lives:CONFIG.lives,wave:0,power:0,seq:[["snowball",CONFIG.startSnowballs]],endless:false,after:null,duvet:0,foes:[],balls:[],shots:[],fx:[],txt:[],queue:[],aim:null,t:0,slow:0,slowCd:0,slowN:0,tempo:1,ready:false,kills:0,fireT:0,fast:false,shake:0,hurt:0,throwT:0,clock:0,steps:[]}}
+function reset(){G={phase:"title",level:0,banner:0,cheer:0,sil:false,ny:false,bonus:0,mile:null,tips:[],under:null,crit:false,recall:false,lastHit:0,px:W/2,landX:null,lives:CONFIG.lives,wave:0,power:0,seq:[["snowball",CONFIG.startSnowballs]],endless:false,after:null,duvet:0,foes:[],balls:[],shots:[],fx:[],txt:[],queue:[],aim:null,t:0,slow:0,slowCd:0,slowN:0,tempo:1,ready:false,kills:0,fireT:0,fast:false,shake:0,hurt:0,throwT:0,clock:0,steps:[]}}
 const ex=e=>X0+(e.c+e.s/2)*CELL, ey=e=>TOP+(e.y+e.s/2)*CELL;
 const occupied=(c,r,not)=>G.foes.some(e=>e!==not&&c>=e.c&&c<e.c+e.s&&r>=e.r&&r<e.r+e.s);
 const toughness=n=>6+n*5+n*n*.8;              // enemy health grows with every row, across all levels
@@ -416,7 +427,9 @@ const rowNo=()=>G.endless?G.wave:G.level*CONFIG.waves+G.wave;
 const ref=()=>6+rowNo()*3.6;             // what "one basic enemy" is worth when working out damage
 const toughEndless=n=>(6+n*5+n*n*.8)*1.09**Math.max(0,n-14);    // the endless game gets steeper
 const rowInStage=()=>G.endless?(G.wave-1)%CONFIG.waves+1:G.wave, storyEnd=()=>!G.endless&&G.wave>=CONFIG.waves;
-function addFoe(k,c){if(TIPS[k]&&!SEEN.includes(k)){SEEN.push(k);G.tips.push({k,t:5.5});try{localStorage.setItem("drak-v2-seen",JSON.stringify(SEEN))}catch(e){}}
+function meet(k){                      // the little sign with a name
+  const known=SEEN.includes(k),boss=FOES[k].size>1;if(!known){SEEN.push(k);try{localStorage.setItem("drak-v2-seen",JSON.stringify(SEEN))}catch(e){}}if(boss||!known)G.tips.push({k,t:5.5})}
+function addFoe(k,c){if(TIPS[k])meet(k);
   const f=FOES[k],hp=Math.max(1,Math.round((G.endless?toughEndless(G.wave):toughness(G.level*CONFIG.waves+G.wave))*f.hp*CONFIG.enemyHealth*CONFIG.retryHelp**(!G.endless&&SAVE&&SAVE.fails||0)));G.foes.push({id:++uid,k,c,r:0,y:-.7,s:f.size||1,hp,max:hp,flash:0,frozen:false,born:0,bob:rnd(TAU)})}
 function spawn(){
   if(storyEnd())return;G.wave++;const big=G.endless&&G.wave>CONFIG.waves,w=rowInStage();
@@ -441,11 +454,12 @@ function spawn(){
 }
 const QUALITY=[{dpr:2.5,parts:130},{dpr:1.8,parts:70},{dpr:1.35,parts:35}];let QL=0;      // steps down by itself on slow phones
 function puff(x,y,c,n){n=Math.min(n,Math.ceil(n*clamp(1.3-G.fx.length/QUALITY[QL].parts,.12,1)));if(G.fx.length>QUALITY[QL].parts*1.3)return;for(let i=0;i<n;i++){const a=rnd(TAU),v=rnd(30,130);G.fx.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:rnd(1.5,4.5),c,t:0,l:rnd(.3,.6)})}}
+const critChance=()=>Math.min(CONFIG.crit.max,CONFIG.crit.chance+(G.endless?G.wave*CONFIG.crit.perRow:0));
 function hit(e,d,x,y){                 // enemies tied by yarn share part of every hit
-  const k=e.knot;damage(e,d,x,y);if(k)for(const o of G.foes)if(o!==e&&o.knot===k&&o.hp>0)damage(o,Math.ceil(d*.5),ex(o),ey(o),true)}
-function damage(e,d,x,y,quiet){if(e.hp<=0)return;if(e.k==="tin"&&G.under!==e)d=Math.max(1,Math.round(d*.3));      // the tin is armoured except from below
+  const k=e.knot;if(e.hp>0&&Math.random()<critChance()){d*=CONFIG.crit.times;G.crit=true;damage(e,d,x,y);G.crit=false;puff(x,y,"#ffd23d",7);tone(1760,.16,.05,"triangle",0,2640)}else damage(e,d,x,y);if(k)for(const o of G.foes)if(o!==e&&o.knot===k&&o.hp>0)damage(o,Math.ceil(d*.5),ex(o),ey(o),true)}
+function damage(e,d,x,y,quiet){if(e.hp<=0)return;if(d>=e.max*.005||d>=e.hp)G.lastHit=G.fireT;if(e.k==="tin"&&G.under!==e)d=Math.max(1,Math.round(d*.3));      // the tin is armoured except from below
   e.hp-=d;e.flash=.1;if(!quiet)ping();const big=d>=ref()*.18;const o=e.note;                   // hits in quick succession add up in one number
-  if(o&&o.t<.22&&o.n<12){o.s+=d;o.n++;o.big=o.big||o.s>=ref()*.3;o.t=Math.min(o.t,.08)}else if(G.txt.length<24)G.txt.push(e.note={x:x+rnd(-6,6),y,s:d,t:0,big,n:1});
+  if(o&&o.t<.22&&o.n<12){o.s+=d;o.n++;o.big=o.big||o.s>=ref()*.3;o.crit=o.crit||G.crit;o.t=Math.min(o.t,.08)}else if(G.txt.length<24)G.txt.push(e.note={x:x+rnd(-6,6),y,s:d,t:0,big,n:1,crit:G.crit});else if(G.crit)G.txt.push(e.note={x,y,s:d,t:0,big:true,n:1,crit:true});
   if(e.hp<=0){puff(ex(e),ey(e),{rohlicek:"#fff1d0",linecke:"#f0cb86",gingerbread:"#b06a35",carp:"#ead9a0",king:"#f6c35b",salad:"#f3e3a1",vanocka:"#d98e3c",tin:"#dfe8ec",champ:"#f4c95d",pig:"#f6bf3c",chleb:"#f1d9a4"}[e.k],e.s>1?50:20);tone(150,.12,.05,"sine",0,60);G.kills++;if(e.k==="pig"){G.bonus++;G.txt.push({x:clamp(ex(e),50,W-50),y:ey(e),s:"Štěstí!",t:-.7});puff(ex(e),ey(e),"#3aa05a",16);[1047,1319,1568,2093].forEach((f,i)=>tone(f,.25,.05,"triangle",i*.07))}if(e.burn>0)explode(e);if(e.s>1){G.shake=.5;bossDown()}}}
 function bossDown(){G.cheer=2.2;tone(330,.09,.09,"sine",.12,620);                    // story: the chapter ends; endless: all lives back
   if(!G.endless){G.bossDead=true;return}
@@ -527,6 +541,7 @@ function blizzard(b){b.dead=true;moment(.2);disc(b.x,b.y,90,"#9fe0ff",.55);disc(
   for(let i=0;i<16;i++)G.balls.push(newBall("ice",b.x,b.y,i*TAU/16+.1))}
 function moveBall(b,dt){
   G.under=null;
+  if(G.recall){if(b.k==="rlet"){b.dead=true;return}b.vy+=3600*dt;b.x+=b.vx*dt;b.y+=b.vy*dt;b.a+=dt*7;wallBounce(b);return}      // turn ended early
   if(b.k==="rlet")return moveRocket(b,dt);
   if(!b.met&&b.v<500)dt*=1.5;                 // the slow, heavy ones hurry until their first hit
   b.age+=dt;if(!G.foes.length)b.vy+=3200*dt;else{if(b.met||b.vy>0)b.tired=(b.tired||0)+dt;if(b.tired>7||b.age>20)b.vy+=500*dt}      // never let a ball bounce for ever, but let it reach somebody first
@@ -557,7 +572,7 @@ function moveBall(b,dt){
   if(b.k==="ice"&&e.s===1&&!e.iced){e.iced=true;e.stun=true;e.ice=true}
   hit(e,b.k==="spark"||b.k==="midnight"?Math.ceil(d*.4):d,h.cx,h.cy);
 }
-function fire(a){songTurn();tone(420,.12,.04,"sine",0,800);G.queue=G.seq.flatMap(([k,n])=>k==="duvet"?[]:Array(n).fill(k));G.duvet=(counts().duvet||0)*DUVET;G.dir=a;G.phase="fire";G.landX=null;G.fireT=0;G.next=0;G.ready=false;G.slowN=0;G.slowCd=0;G.tempo=1;G.fast=false;G.toys=G.queue.filter(isToy).length}
+function fire(a){songTurn();tone(420,.12,.04,"sine",0,800);G.queue=G.seq.flatMap(([k,n])=>k==="duvet"?[]:Array(n).fill(k));G.duvet=(counts().duvet||0)*DUVET;G.dir=a;G.phase="fire";if(G.ny)G.banner=Math.min(G.banner,.5);G.landX=null;G.recall=false;G.lastHit=0;G.fireT=0;G.next=0;G.ready=false;G.slowN=0;G.slowCd=0;G.tempo=1;G.fast=false;G.toys=G.queue.filter(isToy).length}
 function later(t,f){G.steps.push({t,f})}
 function runPig(e){                      // the golden pig dashes two columns a turn and leaves on the other side
   const c=e.c+e.dir*2;if(c<0||c>6){G.txt.push({x:clamp(ex(e),40,W-40),y:ey(e),s:"Uteklo!",t:-.5});puff(ex(e),ey(e),"#f6c35b",10);tone(900,.25,.05,"square",0,300);G.foes.splice(G.foes.indexOf(e),1);return}
@@ -621,6 +636,7 @@ function encyclopedia(){
   const all=!!DONE||G.endless;if(all)head("Evoluce","Když máš dost správných koulí, objeví se mezi vylepšeními zlatá karta. Suroviny se přitom spotřebují.");
   if(all)for(const k in EVO){const f=FOUND.includes(k);row(k,f?EVO[k].t:"???",f?EVO[k].d:"Zatím neobjeveno.","★ "+recipe(k)+(EVO[k].use?" (spotřebuje jich 12)":""),!f)}
   head("Koule");for(const k of["snowball","gift","ornament","star"]){const u=UP.find(u=>u.id===k);row(k,{snowball:"Sněhová koule",gift:"Dárek",ornament:"Skleněná baňka",star:"Hvězda"}[k],k==="snowball"?"Slabá, ale je jich hodně. Každý zásah zahraje tón koledy.":u.d)}
+  row("crit","Kritický zásah","Zásah občas ubere trojnásobek."+(all?" V nekonečné hře je šance s každou řadou o trochu vyšší.":""));
   head("Speciální hračky");for(const k in SPECIAL)row(k,SPECIAL[k].t,SPECIAL[k].d);
   head("Vylepšení");for(const k of["power","heart"]){const u=UP.find(u=>u.id===k);row(k,u.t,u.d)}
   head("Nepřátelé","Kdo dojde až dolů, vezme Drakovi dva životy.");FOEINFO.filter(q=>all||q[0]!=="rohlicek").forEach(q=>row(...q));
@@ -658,11 +674,12 @@ function goTitle(){hush();reset();layout();titleButtons();show("title")}
 function titleButtons(){const ok=SAVE&&SAVE.level<CONFIG.levels.length&&Array.isArray(SAVE.seq)&&SAVE.level>0;$("cont").style.display=ok?"":"none";if(ok)$("cont").textContent="Pokračovat: kapitola "+(SAVE.level+1);$("start").textContent=ok?"Od začátku":"Hrát";$("start").classList.toggle("second",!!ok);$("mEnd").style.display=DONE?"":"none";$("mEnd").classList.toggle("fresh",DONE==="new");$("title").classList.toggle("many",!!DONE)}
 
 function step(dt){
-  if(GOD)G.cheated=true;if(G.tips.length&&(G.tips[0].t-=dt)<=0)G.tips.shift();songStep(dt);G.clock+=dt;for(const k of["hurt","shake","throwT","banner","cheer"])G[k]=Math.max(0,G[k]-dt);
+  if(G.ny&&G.phase!=="fire")G.banner=Math.max(G.banner,1);
+  if(GOD)G.cheated=true;if(G.tips.length&&!["pick","evo"].includes(G.phase)&&(G.tips[0].t-=dt)<=0)G.tips.shift();songStep(dt);G.clock+=dt;for(const k of["hurt","shake","throwT","banner","cheer"])G[k]=Math.max(0,G[k]-dt);
   for(const e of G.foes){e.flash=Math.max(0,e.flash-dt);e.y+=(e.r-e.y)*Math.min(1,dt*11);if(e.dx)e.dx*=Math.max(0,1-dt*7)}
   for(const l of BULBS)l.t=Math.max(0,l.t-dt);
   for(const f of G.fx){f.t+=dt;if(!f.ring){f.x+=f.vx*dt;f.y+=f.vy*dt;f.vy+=160*dt}}G.fx=G.fx.filter(f=>f.t<f.l);
-  for(const t of G.txt)t.t+=dt*(t.big?.7:1);G.txt=G.txt.filter(t=>t.t<.6);
+  for(const t of G.txt)t.t+=dt*(t.crit?.6:t.big?.7:1);G.txt=G.txt.filter(t=>t.t<.6);
   for(const s of G.shots){s.t+=dt/.65;s.x=s.sx+(G.px-s.sx)*s.t;s.y=s.sy+(CATY-s.sy)*s.t;if(s.t>=1){hurt(1);puff(G.px,CATY-8,{bubble:"#8fd3e8",crumb:"#dc9440",pea:"#7fc356",mayo:"#fff6d2",egg:"#ffd977",gherkin:"#7fb955"}[s.k],s.k==="mayo"?18:12)}}G.shots=G.shots.filter(s=>s.t<1);
   // the cat runs to where the first projectile landed, once everything is thrown
   if(G.landX!==null&&!G.queue.length){const d=G.landX-G.px,m=620*dt;G.run=Math.abs(d)>1;G.px=Math.abs(d)<=m?G.landX:G.px+Math.sign(d)*m}else G.run=false;
@@ -738,16 +755,17 @@ function draw(dt){
     spr(BALLS[b.k].img||b.k,b.x,b.y,b.r*2.5,b.a)}
   for(const s of G.shots)if(s.t>=0)spr(s.k,s.x,s.y,s.k==="bubble"?20:s.k==="pea"?18:26,s.k==="bubble"?0:s.t*7);
   for(const f of G.fx){const k=f.t/f.l;ctx.globalAlpha=1-k;if(f.flat){ctx.globalAlpha=(1-k)*.7;ctx.lineCap="butt";ctx.strokeStyle=f.c;ctx.lineWidth=f.w*(1-k*.6);ctx.beginPath();ctx.moveTo(...f.pts[0]);ctx.lineTo(...f.pts[1]);ctx.stroke()}else if(f.disc){ctx.globalAlpha=(1-k)*.6;O(ctx,f.c,f.x,f.y,f.r*(.35+.65*Math.sqrt(k)))}else if(f.pts)L(ctx,f.c,f.w*(1-k)+1,...f.pts);else if(f.ring){ctx.strokeStyle="#f6c35b";ctx.lineWidth=5*(1-k)+1;ctx.beginPath();ctx.arc(f.x,f.y,f.r*(.3+.7*k),0,TAU);ctx.stroke()}else O(ctx,f.c,f.x,f.y,f.r)}
-  for(const t of G.txt){ctx.globalAlpha=Math.min(1,1-t.t/.6);label(short(t.s),t.x,t.y-12-t.t*34,t.big?22:typeof t.s==="number"?11:15,t.big?"#ffffff":"#ffe6a8")}ctx.globalAlpha=1;
+  for(const t of G.txt){ctx.globalAlpha=Math.min(1,1-t.t/.6);if(t.crit){const z=27+9*Math.max(0,1-t.t*9);ctx.font=`800 ${z}px ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineJoin="round";ctx.lineWidth=5;ctx.strokeStyle="#7a1420";const v=short(t.s)+"!",vx=clamp(t.x,34,W-34),vy=t.y-14-t.t*34;ctx.strokeText(v,vx,vy);ctx.fillStyle="#ffd23d";ctx.fillText(v,vx,vy)}
+    else label(short(t.s),t.x,t.y-12-t.t*34,t.big?22:typeof t.s==="number"?11:15,t.big?"#ffffff":"#ffe6a8")}ctx.globalAlpha=1;
   ctx.restore();
   // top bar
   if(GOD){ctx.globalAlpha=.45;O(ctx,"#f6c35b",20,25,17);ctx.globalAlpha=1}spr("heart",20,25,21);label(GOD?"∞":G.lives,36,26,GOD?25:19,GOD?"#f6c35b":"#f3f7f5","left");
-  const bx=78,bw=W-78-70;RR(ctx,"#1d475d",bx,20,bw,11,5.5);const p=bw*rowInStage()/CONFIG.waves;if(p>11)RR(ctx,"#f6c35b",bx,20,p,11,5.5);spr(bossNow(),bx+bw,24,27);
-  if(G.tips.length){const q=G.tips[0],a=Math.min(1,q.t*3,(5.5-q.t)*5),y=TOP+ROWS*CELL+34;ctx.globalAlpha=Math.max(0,a);RR(ctx,"#0b1c28",14,y-25,W-28,50,14);ctx.drawImage(IMG[q.k],22,y-20,40,40);label(TIPS[q.k][0],70,y-9,16,"#ffd977","left");label(TIPS[q.k][1],70,y+11,13,"#f3f7f5","left");ctx.globalAlpha=1}
-  if(G.banner>0){ctx.globalAlpha=Math.min(1,G.banner*2);if(G.ny){ctx.font='800 35px ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif';ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineJoin="round";ctx.lineWidth=10;ctx.strokeStyle="#1a0b1d";ctx.strokeText(CONFIG.newYearText,W/2,TOP+CELL*3.6,W-24);ctx.fillStyle="#ffd977";ctx.fillText(CONFIG.newYearText,W/2,TOP+CELL*3.6,W-24)}else label(G.endless?(G.wave>1?"Řada "+G.wave:"Nekonečná hra"):"Kapitola "+(G.level+1),W/2,TOP+CELL*3.6,34);label("♪ "+tune().name,W/2,TOP+CELL*4.35,17,"#f6c35b");ctx.globalAlpha=1}
-  if(G.endless&&G.wave)label("Řada "+G.wave+(BEST?"  ·  rekord "+BEST:""),bx+bw/2-6,42,12.5,"#a9c9d8");
+  const bx=78,bw=W-78-70;const busy=endButton();if(!busy){RR(ctx,"#1d475d",bx,20,bw,11,5.5);const p=bw*rowInStage()/CONFIG.waves;if(p>11)RR(ctx,"#f6c35b",bx,20,p,11,5.5);spr(bossNow(),bx+bw,24,27);}
+  if(G.tips.length){const q=G.tips[0],a=Math.min(1,q.t*3,(5.5-q.t)*5),y=Math.min(TOP+ROWS*CELL+34,CATY-72);ctx.globalAlpha=Math.max(0,a);RR(ctx,"#0b1c28",14,y-25,W-28,50,14);ctx.drawImage(IMG[q.k],22,y-20,40,40);label(TIPS[q.k][0],70,y-9,16,"#ffd977","left");label(TIPS[q.k][1],70,y+11,13,"#f3f7f5","left");ctx.globalAlpha=1}
+  if(G.banner>0){ctx.globalAlpha=Math.min(1,G.banner*2);if(G.ny){if(G.aim!==null)ctx.globalAlpha*=.4;ctx.font='800 35px ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,sans-serif';ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineJoin="round";ctx.lineWidth=10;ctx.strokeStyle="#1a0b1d";ctx.strokeText(CONFIG.newYearText,W/2,TOP+CELL*3.6,W-24);ctx.fillStyle="#ffd977";ctx.fillText(CONFIG.newYearText,W/2,TOP+CELL*3.6,W-24)}else label(G.endless?(G.wave>1?"Řada "+G.wave:"Nekonečná hra"):"Kapitola "+(G.level+1),W/2,TOP+CELL*3.6,34);if(!G.ny)label("♪ "+tune().name,W/2,TOP+CELL*4.35,17,"#f6c35b");ctx.globalAlpha=1}
+  if(!busy&&G.endless&&G.wave)label("Řada "+G.wave+(BEST?"  ·  rekord "+BEST:""),bx+bw/2-6,42,12.5,"#a9c9d8");
   if(G.phase==="aim"&&!G.endless&&G.level===0&&G.wave===1&&G.aim===null)label("Potáhni nahoru a zamiř, puštěním hoď",W/2,CATY-74,16);
-  if(G.phase==="fire"&&G.fireT>2.5&&!G.fast)label("Ťukni pro zrychlení",W/2,CATY-62,13,"#a9c9d8");
+  if(G.phase==="fire"&&G.fireT>2.5&&!G.fast&&!G.tips.length)label("Ťukni pro zrychlení",W/2,CATY-62,13,"#a9c9d8");
 }
 
 /* ---------- controls ---------- */
